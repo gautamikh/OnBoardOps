@@ -274,3 +274,7 @@ button.reject-button {
 button.reject-button:hover:not(:disabled) {
   background: #822129;
 }
+
+.open-request {
+  margin-bottom: 24px;
+}

@@ -141,3 +141,28 @@ export function decidePlan(
 ): Promise<PlanReview> {
   return sendReviewRequest(planId, decision)
 }
+
+
+export async function getOnboardingRequest(
+  requestId: string,
+): Promise<OnboardingRequest> {
+  const response = await fetch(
+    `/api/onboarding-requests/${encodeURIComponent(requestId)}`,
+  )
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error('No request was found with this ID.')
+    }
+
+    if (response.status === 422) {
+      throw new Error('Enter a valid request ID.')
+    }
+
+    throw new Error(
+      `Could not load the request (HTTP ${response.status}). Try again.`,
+    )
+  }
+
+  return response.json()
+}
