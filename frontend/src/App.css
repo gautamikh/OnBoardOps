@@ -278,3 +278,12 @@ button.reject-button:hover:not(:disabled) {
 .open-request {
   margin-bottom: 24px;
 }
+.workspace-tools { margin-bottom: 24px; }
+.back-button { margin: 0 0 24px; }
+select { padding: 12px; border: 1px solid #bac8d4; border-radius: 9px; background: white; color: #182b3a; }
+details { margin-top: 24px; border-top: 1px solid #dce5ec; padding-top: 20px; }
+summary { cursor: pointer; font-weight: 600; margin-bottom: 18px; }
+.request-list, .ticket-list { list-style: none; padding: 0; }
+.request-list li { display: flex; justify-content: space-between; gap: 16px; align-items: center; border-bottom: 1px solid #dce5ec; padding: 16px 0; }
+.request-list button { margin: 0; }
+.ticket-list li { border-left: 3px solid #178478; padding: 12px 18px; margin-top: 16px; background: #f0faf5; }

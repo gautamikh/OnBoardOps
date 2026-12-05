@@ -1,0 +1,21 @@
+name: OnboardOps checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend and tests
+        run: |
+          docker build -t onboardops-api:dev ./backend
+          docker build -f backend/Dockerfile.test -t onboardops-tests:dev ./backend
+      - name: Database and live MCP integration tests
+        run: docker compose -p onboardops-ci -f compose.test.yaml up --abort-on-container-exit --exit-code-from tests
+      - name: Build and lint frontend
+        run: docker build -t onboardops-web:ci ./frontend
+      - name: Clean up isolated services
+        if: always()
+        run: docker compose -p onboardops-ci -f compose.test.yaml down

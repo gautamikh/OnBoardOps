@@ -6,6 +6,7 @@ import type { OnboardingInput, OnboardingRequest } from './api'
 
 import OpenRequest from './components/OpenRequest'
 import PlanPanel from './components/PlanPanel'
+import WorkspaceTools from './components/WorkspaceTools'
 
 import './App.css'
 
@@ -19,6 +20,7 @@ const fields = [
 function App() {
   const [saving, setSaving] = useState(false)
   const [opening, setOpening] = useState(false)
+  const [toolsBusy, setToolsBusy] = useState(false)
   const [error, setError] = useState('')
   const [savedRequest, setSavedRequest] =
     useState<OnboardingRequest | null>(null)
@@ -26,7 +28,7 @@ function App() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (saving || opening || savedRequest) return
+    if (saving || opening || toolsBusy || savedRequest) return
 
     const data = new FormData(event.currentTarget)
 
@@ -74,9 +76,15 @@ function App() {
         </p>
       </section>
 
+      {!savedRequest && <WorkspaceTools
+        onLoaded={setSavedRequest} disabled={saving || opening} onBusyChange={setToolsBusy}
+      />}
+      {savedRequest && <button className="secondary-button back-button" onClick={() => {
+        setSavedRequest(null); setError('')
+      }}>Back to workspace</button>}
       {!savedRequest && (
         <OpenRequest
-          disabled={saving}
+          disabled={saving || toolsBusy}
           onLoaded={setSavedRequest}
           onBusyChange={setOpening}
         />
@@ -99,7 +107,7 @@ function App() {
 
         {!savedRequest && (
           <form onSubmit={handleSubmit}>
-            <fieldset disabled={saving || opening}>
+            <fieldset disabled={saving || opening || toolsBusy}>
               <div className="form-grid">
                 {fields.map((field) => (
                   <label key={field.name} htmlFor={field.name}>

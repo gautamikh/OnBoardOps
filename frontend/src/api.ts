@@ -47,6 +47,7 @@ export type PlanTask = {
   title: string
   owner_team: string
   due_date: string
+  source_ids?: string[]
 }
 
 export type SavedPlan = {
@@ -54,6 +55,9 @@ export type SavedPlan = {
   request_id: string
   status: 'draft' | 'approved' | 'rejected'
   tasks: PlanTask[]
+  generation_mode: string
+  sources: { id: string; title: string; content: string }[]
+  model_name: string | null
   created_at: string
 }
 
@@ -164,5 +168,22 @@ export async function getOnboardingRequest(
     )
   }
 
+  return response.json()
+}
+
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...init.headers },
+    })
+  } catch {
+    throw new Error('Backend unavailable. For write operations, check saved results before retrying.')
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Request failed (HTTP ${response.status}).`)
+  }
   return response.json()
 }

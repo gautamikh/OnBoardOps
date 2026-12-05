@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
-import { generatePlan, getPlan } from '../api'
+import { apiRequest, getPlan } from '../api'
+import ExecutionPanel from './ExecutionPanel'
 import type { SavedPlan } from '../api'
 import ReviewControls from './ReviewControls'
 
@@ -13,6 +14,7 @@ export default function PlanPanel({ requestId }: PlanPanelProps) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [reviewBusy, setReviewBusy] = useState(false)
+  const [mode, setMode] = useState<'rules' | 'ai'>('rules')
 
   async function handleLoadPlan() {
     if (loading || reviewBusy) return
@@ -23,7 +25,7 @@ export default function PlanPanel({ requestId }: PlanPanelProps) {
     try {
       const result = plan
         ? await getPlan(requestId)
-        : await generatePlan(requestId)
+        : await apiRequest<SavedPlan>(`/onboarding-requests/${requestId}/plan?mode=${mode}`, { method: 'POST' })
 
       setPlan(result)
     } catch (err) {
@@ -53,6 +55,13 @@ export default function PlanPanel({ requestId }: PlanPanelProps) {
         Generating a plan does not execute its tasks.
       </p>
 
+      {!plan && <label>Planning mode
+        <select value={mode} disabled={loading} onChange={event => setMode(event.target.value as 'rules' | 'ai')}>
+          <option value="rules">Rules-based demo (instant)</option>
+          <option value="ai">Local AI + policy evidence (Ollama)</option>
+        </select>
+        <span className="hint">An existing saved plan is always reused. Use a new request to try another mode.</span>
+      </label>}
       <button
         type="button"
         onClick={handleLoadPlan}
@@ -66,7 +75,7 @@ export default function PlanPanel({ requestId }: PlanPanelProps) {
       </button>
 
       <p className="hint" role="status">
-        {loading ? 'Contacting the backend…' : ''}
+        {loading ? 'Preparing plan… Local AI may take a few minutes on CPU.' : ''}
       </p>
 
       {error && (
@@ -117,8 +126,16 @@ export default function PlanPanel({ requestId }: PlanPanelProps) {
           )}
 
           <p className="hint">
-            This plan uses demonstration rules. Dates are calendar dates.
+            Mode: {plan.generation_mode}{plan.model_name ? ` · ${plan.model_name}` : ''}. Dates are calendar dates. Review all tasks before approval.
           </p>
+          {plan.sources?.length > 0 && <details>
+            <summary>Retrieved policy evidence ({plan.sources.length})</summary>
+            {plan.sources.map(source => <article key={source.id}>
+              <h3>{source.title}</h3><p>{source.content}</p>
+              <small>Supports tasks: {plan.tasks.map((task, index) => task.source_ids?.includes(source.id) ? index + 1 : null).filter(Boolean).join(', ') || 'retrieved context only'}</small>
+            </article>)}
+            <p className="hint">Citations identify supplied passages; they do not prove the AI interpreted them correctly.</p>
+          </details>}
           <ReviewControls
             key={plan.id}
             plan={plan}
@@ -126,6 +143,7 @@ export default function PlanPanel({ requestId }: PlanPanelProps) {
             onPlanUpdated={setPlan}
             onBusyChange={setReviewBusy}
           />
+          {plan.status === 'approved' && <ExecutionPanel planId={plan.id} />}
         </>
       )}
     </section>

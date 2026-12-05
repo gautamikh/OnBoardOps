@@ -77,5 +77,14 @@ def lookup_employee(
     )
 
 
+@mcp.tool(annotations=ToolAnnotations(
+    readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False,
+))
+def execute_approved_plan(plan_id: str) -> dict:
+    """Create local demo tickets for an approved plan. Retries reuse existing tickets."""
+    from app.execution import create_demo_tickets
+    return create_demo_tickets(plan_id)
+
+
 if __name__ == "__main__":
     mcp.run(transport="streamable-http")

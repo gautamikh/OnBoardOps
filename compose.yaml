@@ -1,22 +1,41 @@
+x-db-env: &db-env
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_NAME: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+  DB_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
 services:
   api:
-    build:
-      context: ./backend
+    build: ./backend
     image: onboardops-api:dev
     ports:
       - "127.0.0.1:8000:8000"
-
     environment:
-      DB_HOST: db
-      DB_PORT: "5432"
-      DB_NAME: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
-      DB_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      <<: *db-env
       MCP_SERVER_URL: http://mcp-tools:8001/mcp
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text:v1.5}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://127.0.0.1:8000/ready',timeout=3).raise_for_status()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mcp-tools:
+        condition: service_healthy
+  migrate:
+    image: onboardops-api:dev
+    command: python -m app.migrate
+    environment: *db-env
+    volumes:
+      - ./database:/schema:ro
     depends_on:
       db:
         condition: service_healthy
-
   db:
     image: pgvector/pgvector:pg17
     environment:
@@ -27,13 +46,34 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 10s
   mcp-tools:
     image: onboardops-api:dev
-    command: ["python", "-m", "app.mcp_server"]
+    command: python -m app.mcp_server
+    environment: *db-env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1',8001),2).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_data:/root/.ollama
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
 volumes:
   postgres_data:
+  ollama_data:

@@ -10,6 +10,8 @@ services:
     volumes:
       - ./database/001_onboarding_requests.sql:/docker-entrypoint-initdb.d/001_requests.sql:ro
       - ./database/002_onboarding_plans.sql:/docker-entrypoint-initdb.d/002_plans.sql:ro
+      - ./database/003_ai_and_execution.sql:/docker-entrypoint-initdb.d/003_ai.sql:ro
+      - ./database/004_policy_constraints.sql:/docker-entrypoint-initdb.d/004_constraints.sql:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -19,15 +21,34 @@ services:
       retries: 20
       start_period: 10s
 
-  tests:
-    image: onboardops-tests:dev
+  mcp-tools:
+    image: onboardops-api:dev
+    command: python -m app.mcp_server
     environment:
-      RUN_INTEGRATION_TESTS: "1"
       DB_HOST: db-test
       DB_PORT: "5432"
       DB_NAME: onboardops_test
       DB_USER: test_user
       DB_PASSWORD: disposable_test_password
     depends_on:
+      db-test:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1',8001),2).close()"]
+      interval: 2s
+      retries: 20
+  tests:
+    image: onboardops-tests:dev
+    environment:
+      RUN_INTEGRATION_TESTS: "1"
+      MCP_SERVER_URL: http://mcp-tools:8001/mcp
+      DB_HOST: db-test
+      DB_PORT: "5432"
+      DB_NAME: onboardops_test
+      DB_USER: test_user
+      DB_PASSWORD: disposable_test_password
+    depends_on:
+      mcp-tools:
+        condition: service_healthy
       db-test:
         condition: service_healthy

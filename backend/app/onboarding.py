@@ -77,3 +77,13 @@ def get_request(request_id: UUID):
         )
 
     return row
+
+@router.get("", response_model=list[OnboardingRequestRead])
+def list_requests(limit: int = 20, offset: int = 0):
+    if not 1 <= limit <= 100 or offset < 0:
+        raise HTTPException(422, "Use limit 1..100 and a nonnegative offset")
+    with get_connection() as connection:
+        return connection.cursor(row_factory=dict_row).execute(
+            "SELECT * FROM onboarding_requests ORDER BY created_at DESC,id DESC LIMIT %s OFFSET %s",
+            (limit, offset),
+        ).fetchall()

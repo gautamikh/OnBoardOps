@@ -45,3 +45,22 @@ def readiness_check():
         ) from exc
 
     return {"status": "ready", "database": "connected"}
+
+from fastapi.responses import JSONResponse
+from app.policies import router as policies_router
+from app.execution import router as execution_router
+from app.ollama_client import ModelUnavailable
+
+app.include_router(policies_router)
+app.include_router(execution_router)
+
+
+@app.exception_handler(ModelUnavailable)
+async def model_error(request, exc):
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
+@app.exception_handler(psycopg.Error)
+async def storage_error(request, exc):
+    logger.warning("Storage failed: %s", type(exc).__name__)
+    return JSONResponse(status_code=503, content={"detail": "Storage unavailable. Check services and apply database migrations."})
