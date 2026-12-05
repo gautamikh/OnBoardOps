@@ -10,7 +10,7 @@ Create an onboarding request, generate a task plan, and keep a human in charge o
 
 | Layer | Technologies | Purpose |
 |---|---|---|
-| Frontend | React, TypeScript, Vite, CSS | Onboarding form and development tooling |
+| Frontend | React, TypeScript, Vite, CSS | Request creation, saved-plan tables, approvals, and reopening by ID |
 | Backend | Python, FastAPI, Pydantic, Uvicorn | APIs, validation, and HTTP server |
 | Workflows | LangGraph | Planning, approval interrupts, and resumption |
 | Integrations | MCP Python SDK | Employee lookup server and client |
@@ -22,18 +22,49 @@ Create an onboarding request, generate a task plan, and keep a human in charge o
 
 ## ✨ What works today
 
-- **Request, recorded.** A React form saves onboarding details through FastAPI.
-- **Plan, prepared.** Rule-based tasks for HR, IT, and hiring managers, with duplicate-plan prevention.
-- **Human, in control.** Persistent approval pauses, safe decision retries, and recovery after interrupted updates.
+- **Pick up where you left off.** Create requests in React and reopen saved details by request ID.
+- **Plan, prepared.** Generate and view HR, IT, and manager tasks, with duplicate-plan prevention.
+- **Human, in control.** Approve or reject plans in the UI, with durable workflow pauses and safe decision retries.
 - **Tools, connected.** MCP employee lookup feeds a LangGraph planning preview.
 - **Behaviour, tested.** Unit tests and isolated PostgreSQL integration tests cover validation, concurrency, and recovery.
 
-```text
-React → FastAPI → LangGraph → PostgreSQL checkpoints
-                       ↘ MCP employee directory
+## 🏗️ Application architecture
+
+```mermaid
+flowchart TD
+    Browser["Browser · React + TypeScript"]
+    Vite["Local Vite server · localhost:5173"]
+    Browser -->|"/api requests"| Vite
+
+    subgraph Docker["Docker Compose network"]
+        subgraph API["api container · FastAPI · port 8000"]
+            Routes["API routes + Pydantic validation"]
+            Planning["LangGraph · rule-based planning"]
+            Review["LangGraph · approval interrupt / resume"]
+            Preview["LangGraph · employee preview + MCP client"]
+            Routes --> Planning
+            Routes --> Review
+            Routes --> Preview
+        end
+        MCP["mcp-tools container · port 8001 · /mcp<br/>Fictional employee directory"]
+        DB[("db container · PostgreSQL + pgvector<br/>Requests · Plans · Workflow checkpoints")]
+        Volume[("postgres_data · persistent volume")]
+        Routes -->|"Psycopg · requests and plans"| DB
+        Review -->|"PostgresSaver · checkpoints"| DB
+        Preview -->|"MCP · Streamable HTTP"| MCP
+        DB --- Volume
+    end
+
+    Vite -->|"Proxy /api to localhost:8000; strip /api"| Routes
 ```
 
-The UI currently creates requests. Plan generation and approval are available through the API docs. Employee-based previews are not saved automatically.
+- **Frontend:** runs outside Docker during development; Vite forwards API calls to FastAPI.
+- **Planning:** deterministic LangGraph rules draft tasks; the API stores one plan per request.
+- **Approval:** LangGraph pauses for a human decision and stores checkpoints in PostgreSQL. API retries reconcile workflow and saved-plan status after interrupted updates.
+- **MCP:** the separate employee-preview endpoint looks up fictional directory records. Previews are not saved automatically or exposed in the UI yet.
+- **Persistence:** requests, plans, and checkpoints survive container recreation through the database volume. pgvector is enabled; embeddings and policy search are planned.
+
+Approval records a decision; it does not execute onboarding tasks. Request status and plan approval status are separate.
 
 ## 🏁 Get running
 
@@ -77,12 +108,14 @@ npm run dev
 
 ## 🎬 Try the flow
 
-1. Submit fictional employee details in the React form and copy the **request ID**.
-2. In `/docs`, call `POST /onboarding-requests/{request_id}/plan` and copy the **plan ID**.
-3. Call `POST /plans/{plan_id}/review` to pause for approval.
-4. Call `POST /plans/{plan_id}/decision` with `{"decision": "approve"}` or `{"decision": "reject"}`.
+1. Create a request with fictional employee details and keep its **request ID**.
+2. Click **Generate plan** to see the task table and **plan ID**.
+3. Click **Start review**, then **Approve** or **Reject**.
+4. Click **Refresh saved plan** to confirm the decision persists.
+5. Refresh the browser, enter the request ID under **Open saved request**, and click **Open request**.
+6. Click **Generate plan** again: an existing plan returns with the same ID and saved decision.
 
-For an MCP-powered preview, try `POST /plans/from-employee` with employee ID `EMP-001`, a job title, and a start date. Approval records a decision; it does not execute tasks.
+For an MCP-powered preview, use `/docs` to call `POST /plans/from-employee` with employee ID `EMP-001`, a job title, and a start date.
 
 ## 🧪 Check your changes
 
@@ -106,7 +139,7 @@ From `frontend`, run `npm run build` and `npm run lint`. Tests simulate MCP look
 
 ## 🔭 Up next
 
-Plan and approval screens · authenticated reviewers · policy retrieval with pgvector · LLM-generated plans · approved task execution through MCP.
+Authenticated reviewers · policy retrieval with pgvector · LLM-generated plans · approved task execution through MCP · production frontend deployment.
 
 **Status:** Local portfolio prototype using fictional data and deterministic planning rules. Authentication, vector retrieval, and LLM calls are not implemented yet. No AI API key is currently required.
 
